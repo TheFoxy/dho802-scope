@@ -1,0 +1,4 @@
+# Kern (scope.py) braucht nichts ausser der Standardbibliothek.
+# Optional fuer die Zusatzskripte:
+matplotlib>=3.7   # plot_drift.py
+Pillow>=9.0       # record_gif.py
