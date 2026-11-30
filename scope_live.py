@@ -1,7 +1,7 @@
 """Live-Ansicht des Rigol DHO802: zieht Screenshots per SCPI (:DISPlay:DATA?)
 und streamt sie als MJPEG an http://127.0.0.1:8765/
 
-Start:  python scope_live.py [IP]
+Start:  python scope_live.py [IP] [HTTP-Port]
 """
 
 import socket
@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOST = sys.argv[1] if len(sys.argv) > 1 else "192.168.178.39"
 PORT = 5555
-HTTP_PORT = 8765
+HTTP_PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8765
 
 latest = {"png": None, "ts": 0.0, "seq": 0}
 lock = threading.Lock()

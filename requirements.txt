@@ -1,4 +1,7 @@
 # Kern (scope.py) braucht nichts ausser der Standardbibliothek.
+# Fuer das ZT703S (zt.py, bench.py):
+pyserial>=3.5     # ZT703S ueber USB-CDC
+
 # Optional fuer die Zusatzskripte:
 matplotlib>=3.7   # plot_drift.py
 Pillow>=9.0       # record_gif.py

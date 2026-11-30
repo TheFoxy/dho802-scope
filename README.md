@@ -1,12 +1,15 @@
-# Rigol DHO802 – Messwerkzeuge (SCPI über LAN)
+# Messwerkzeuge: Rigol DHO802 und ZOYI ZT703S
 
-Kleine, abhängigkeitsfreie Python-Werkzeuge, um ein Rigol-Oszilloskop der
-DHO800/900-Serie über das lokale Netz zu steuern: Kanäle einstellen, Messwerte
-abfragen, Kurven als CSV ziehen, Screenshots holen, das Display live im Browser
-verfolgen und Messreihen über die Zeit protokollieren.
+Kleine Python-Werkzeuge für zwei Messgeräte am Reparaturplatz:
 
-*Lightweight Python tooling for controlling Rigol DHO800/900 series
-oscilloscopes over LAN SCPI (port 5555) – no VISA/pyvisa required.*
+- **Rigol DHO802** (DHO800/900-Serie) über LAN-SCPI (Port 5555) – Kanäle
+  einstellen, Messwerte abfragen, Kurven als CSV ziehen, Screenshots holen und
+  das Display live im Browser verfolgen.
+- **ZOYI ZT703S** (auch ZT706S) mit [OpenOSC](https://github.com/bve/OpenOSC)-Firmware
+  über USB (virtueller COM-Port) – Oszilloskop, Multimeter und Signalgenerator.
+
+*Lightweight Python tooling for a Rigol DHO800/900 over LAN SCPI and a
+ZOYI ZT703S scopemeter running OpenOSC over USB CDC.*
 
 ![Screenshot](docs/bilder/screenshot.png)
 
@@ -20,14 +23,19 @@ den Kern: die Python-Standardbibliothek.
 ## Voraussetzungen
 
 - Python 3.8+
-- Oszilloskop im selben Netz, SCPI über TCP/IP aktiv (standardmäßig an)
-- IP des Geräts (Utility → IO Setting → LAN)
+- Rigol DHO802 im selben Netz, SCPI über TCP/IP aktiv (standardmäßig an),
+  IP des Geräts unter Utility → IO Setting → LAN
+- für das ZT703S: OpenOSC-Firmware ab 0.21.9, USB-Kabel und am Gerät
+  **Settings → Files & USB → USB Remote** einschalten
 
-Optional für die Zusatzskripte: `matplotlib` (Diagramme), `Pillow` (GIF).
+Der DHO802-Kern braucht nur die Standardbibliothek. Für das ZT703S kommt
+`pyserial` dazu:
 
 ```
 pip install -r requirements.txt
 ```
+
+Optional für die Zusatzskripte: `matplotlib` (Diagramme), `Pillow` (GIF).
 
 ## Schnellstart
 
@@ -39,7 +47,7 @@ python scope.py status
 python scope.py --host 192.168.1.50 status
 ```
 
-## Kommandozeile (`scope.py`)
+## Kommandozeile DHO802 (`scope.py`)
 
 | Befehl | Wirkung |
 |---|---|
@@ -79,7 +87,9 @@ python scope_live.py [IP]
 Startet `http://127.0.0.1:8765/` mit etwa 5 Bildern/s vom Display. Zwischen
 Vorschaubild und Rohdaten-Capture nicht parallel betreiben – das Gerät mag
 nicht viele gleichzeitige Verbindungen. Der Live-Server zieht dauerhaft einen
-eigenen Socket.
+eigenen Socket. Ein anderer HTTP-Port lässt sich als zweites Argument setzen:
+`python scope_live.py 192.168.178.39 8770` (nötig, wenn der zoyi_gui-MCP-Server
+auf 8765 läuft).
 
 ## Display-Aufzeichnung als GIF
 
@@ -88,6 +98,107 @@ python record_gif.py
 ```
 
 Nimmt 14 Frames im Abstand von 0,5 s auf und speichert `messungen/display.gif`.
+
+## ZOYI ZT703S / ZT706S (OpenOSC, USB)
+
+### Sicherheit zuerst
+
+Die USB-Buchse des ZT703S ist **nicht** von den Messeingängen getrennt. Sobald
+das Kabel am Rechner steckt, liegen Probe-Masse und Eingänge auf USB-/Rechner-
+Masse. Wer an einem Netzteil primärseitig oder an einem nicht potentialfreien
+Kreis misst, verbindet dessen Potential über das Messgerät mit dem Rechner –
+das kann Gerät und PC zerstören und ist gefährlich. Dann **USB abziehen**
+(Akkubetrieb) oder einen USB-Isolator verwenden. Niemals Netzspannung mit
+angeschlossenem USB-Kabel messen.
+
+### Anschluss
+
+1. Am Messgerät **Settings → Files & USB → USB Remote** einschalten.
+2. USB-Kabel an den Rechner (möglichst direkt, nicht über einen Hub).
+3. Port prüfen und verbinden:
+
+```bash
+python zt.py ports      # COMx mit VID:PID 0483:572A = ZT703S
+python zt.py status
+```
+
+Ohne `--port` wird das Gerät automatisch erkannt. Es darf immer nur **ein**
+Programm den COM-Port halten – also entweder diese Skripte oder `zoyi_gui`.
+
+### Kommandozeile (`zt.py`)
+
+| Befehl | Wirkung |
+|---|---|
+| `zt.py idn` / `status` / `errors` | Identifikation, Einstellungen, SCPI-Fehlerqueue |
+| `zt.py shot bild.bmp` | Bildschirm als BMP (320×240) |
+| `zt.py timebase 200us [--offset 0]` | Zeitbasis |
+| `zt.py channel 1 --scale 500mV --offset -1.4V --coupling DC --probe 10` | Kanal |
+| `zt.py trigger edge CHAN1 --level 1.5V --sweep AUTO` | Flankentrigger |
+| `zt.py measure --all CH1` | alle Messwerte des Geräts |
+| `zt.py capture kurve.csv --single` | Frame als CSV (`time_s,ch1_v,ch2_v`) |
+| `zt.py dmm [--function dc_volts]` | eine Multimeter-Messung |
+| `zt.py dmm-log 30 --interval 0.5 --csv dmm.csv` | Messreihe mit min/max/mittel |
+| `zt.py mode dmm` / `mode scope` | Gerätemodus umschalten |
+| `zt.py scpi "TIM:SCAL?"` / `scpi --set "TIM:SCAL 1e-3"` | beliebiges SCPI |
+| `zt.py gen --func SIN --freq 1k [--output on]` | Signalgenerator (Ausgang bleibt aus, wenn nicht ausdrücklich `--output on`) |
+
+Werte akzeptieren SI-Präfixe (`200us`, `500mV`, `1k`). `measure` versteht auch
+die Rigol-Namen (`VPP`, `VRMS`, `VAVG`, `FREQ`, …).
+
+### Gemeinsam messen (`bench.py`)
+
+`bench.py` verbindet beide Geräte und stellt sie nebeneinander:
+
+```bash
+python bench.py status
+python bench.py measure
+python bench.py capture messungen/bench --single
+python bench.py dmm 10 --interval 0.5
+```
+
+```
+Groesse         DHO CH1       ZT CH1      DHO CH2       ZT CH2
+VPP           1.204 V      1.198 V      0.998 V      1.002 V
+VRMS          0.601 V      0.599 V      ...
+```
+
+Fehlt ein Gerät (aus oder nicht im Netz), läuft der Rest weiter und es gibt
+einen Hinweis. Mit `--no-dho` / `--no-zt` lässt sich eines bewusst weglassen,
+`--dho-host` und `--zt-port` wählen die Adresse.
+
+### zoyi_gui als Alternative
+
+[zoyi_gui](https://github.com/fletto2/zoyi_gui) ist die Desktop-Oberfläche zum
+ZT703S: großes Live-Bild, Bedienpanels und ein optionaler MCP-Server
+(`http://127.0.0.1:8765/mcp`), über den ein Assistent das Gerät steuern kann,
+während man zusieht. Sie hält aber den COM-Port; `zt.py` und `bench.py` laufen
+dann nicht. Umgekehrt gilt dasselbe.
+
+Achtung: `scope_live.py` nutzt standardmäßig denselben HTTP-Port 8765 wie der
+zoyi_gui-MCP-Server. Für den DHO802-Live-Server bei laufendem zoyi_gui einen
+anderen Port wählen: `python scope_live.py <IP> 8770`.
+
+### Hinweise zur Firmware 0.21.19
+
+- `SYST:MODE` (Scope/DMM/Generator) startet die USB-Verbindung neu; der
+  Port verschwindet für ein bis zwei Sekunden. `zt.py` wartet und verbindet
+  automatisch neu.
+- In 0.21.19 gibt es noch kein `SYST:PAR` (Parallelbetrieb) und kein
+  `ACQ:STAT?`/`ACQ:SETT?`; die Einzelabfragen funktionieren.
+- `*OPC?` liefert nach `SING` `NAN`. Zum Warten auf eine Einzelaufnahme wird
+  deshalb `TRIG:STAT?` gepollt; hängt der Trigger, wird er nach der halben
+  Wartezeit einmal erzwungen.
+- `WAV:MEAS?` liefert 17 Felder: Frequenz, Vpp, RMS, Periode, Mittelwert, Min,
+  Max, AC-RMS, Duty, Flanken, reserviert, Hardware-Zähler, Amplitude, Top,
+  Bottom, Clipped, Frequenzquelle.
+- `DISP:DATA?` liefert ein 16-Bit-BMP (153.666 Bytes, 320×240), kein PNG.
+- DMM-Status: `ok`, `no_reading` (Gerät wechselt gerade), `overload`,
+  `busy`, … – nur bei `ok` ist der Wert gültig.
+- `WAV:FRAM?` liefert beide aktiven Kanäle einer Aufnahme in einem Block;
+  das ist schneller und konsistenter als zwei `WAV:DATA?`-Abfragen.
+
+Details und weitere Befehle: [docs/zt703s.md](docs/zt703s.md) sowie die
+[OpenOSC-SCPI-Referenz](https://github.com/bve/OpenOSC/wiki/SCPI-Reference).
 
 ## Hinweise zum DHO802
 
@@ -108,14 +219,19 @@ Nimmt 14 Frames im Abstand von 0,5 s auf und speichert `messungen/display.gif`.
 ## Projektstruktur
 
 ```
-scope.py            Kommandozeile
-dho802/core.py      SCPI-Kern (Scope-Klasse)
+scope.py            Kommandozeile DHO802
+dho802/core.py      SCPI-Kern DHO802 (Scope-Klasse)
+zt.py               Kommandozeile ZT703S
+zt703s/core.py      SCPI-Kern ZT703S (Meter-Klasse)
+bench.py            beide Geräte gemeinsam
+units.py            SI-Präfixe (parse_si) für beide Kerne
 scope_live.py       Live-Ansicht als HTTP-Server
 drift_log.py        Messreihe über Zeit
 plot_drift.py       Diagramm aus der Messreihe
 record_gif.py       Display-Aufzeichnung
 messungen/          Messdaten (nicht im Repo)
 docs/bilder/        Bilder für dieses README
+docs/zt703s.md      SCPI- und Firmware-Notizen zum ZT703S
 ```
 
 ## Lizenz
