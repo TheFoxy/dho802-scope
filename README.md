@@ -166,17 +166,42 @@ Fehlt ein Gerät (aus oder nicht im Netz), läuft der Rest weiter und es gibt
 einen Hinweis. Mit `--no-dho` / `--no-zt` lässt sich eines bewusst weglassen,
 `--dho-host` und `--zt-port` wählen die Adresse.
 
-### zoyi_gui als Alternative
+### GUI parallel nutzen (`zt_mcp.py`, `bench.py --via-gui`)
 
-[zoyi_gui](https://github.com/fletto2/zoyi_gui) ist die Desktop-Oberfläche zum
-ZT703S: großes Live-Bild, Bedienpanels und ein optionaler MCP-Server
-(`http://127.0.0.1:8765/mcp`), über den ein Assistent das Gerät steuern kann,
-während man zusieht. Sie hält aber den COM-Port; `zt.py` und `bench.py` laufen
-dann nicht. Umgekehrt gilt dasselbe.
+Seit **zoyi_gui 0.1.9** hat die App einen MCP-Server. Damit darf die GUI
+laufen und das Live-Bild zeigen, während hier gemessen wird: die App hält den
+COM-Port, die Skripte sprechen nur HTTP (`http://127.0.0.1:8765/mcp`).
 
-Achtung: `scope_live.py` nutzt standardmäßig denselben HTTP-Port 8765 wie der
-zoyi_gui-MCP-Server. Für den DHO802-Live-Server bei laufendem zoyi_gui einen
-anderen Port wählen: `python scope_live.py <IP> 8770`.
+Voraussetzungen:
+
+- zoyi_gui **0.1.9 oder neuer** (aktuell 0.1.10)
+- App mit MCP starten: `zoyi_gui.exe COM3 --mcp` – oder einmal **… → MCP server**
+  anklicken (die App merkt sich die Einstellung)
+- für den DMM-Modus mit Firmware **älter als 0.22.10**: in der App
+  **More → Auto reconnect** einschalten, sonst verweigert sie den Moduswechsel
+  (der USB-Link startet dabei neu)
+
+```bash
+python zt_mcp.py status
+python zt_mcp.py measure --all CH1
+python zt_mcp.py capture messungen/gui_kurve.csv
+python zt_mcp.py shot messungen/gui_screen.png
+python zt_mcp.py dmm --function dc_volts
+python zt_mcp.py dmm-log 10 --interval 0.5
+python zt_mcp.py scpi "TIM:SCAL?"
+python bench.py --via-gui measure          # DHO802 + ZT über die GUI
+```
+
+Was über MCP geht: Status, Messwerte, DMM (Lesen, Funktion, Log), Screenshot
+(PNG), beliebige SCPI-Abfragen und -Kommandos sowie `WAV:FRAM?` als
+base64-Block – daraus entsteht dieselbe CSV wie beim direkten Weg. Der Frame
+entspricht dem **Fenster, das die App gerade zeigt** (inkl. ihrer
+Punktreduzierung); `WAV:STAR/STOP/POIN` gehören der App und lassen sich nicht
+setzen. `--single` wird ignoriert.
+
+Nicht parallel: `zt.py`/`bench.py` ohne `--via-gui` und die GUI – beide wollen
+den COM-Port. Der MCP-Port 8765 kollidiert außerdem mit `scope_live.py`; für
+das DHO-Live-Bild dann `python scope_live.py <IP> 8770` verwenden.
 
 ### Hinweise zur Firmware 0.21.19
 
@@ -223,6 +248,8 @@ scope.py            Kommandozeile DHO802
 dho802/core.py      SCPI-Kern DHO802 (Scope-Klasse)
 zt.py               Kommandozeile ZT703S
 zt703s/core.py      SCPI-Kern ZT703S (Meter-Klasse)
+zt703s/mcp.py       MCP-Client für zoyi_gui (GUI parallel)
+zt_mcp.py           Kommandozeile über den zoyi_gui-MCP-Server
 bench.py            beide Geräte gemeinsam
 units.py            SI-Präfixe (parse_si) für beide Kerne
 scope_live.py       Live-Ansicht als HTTP-Server

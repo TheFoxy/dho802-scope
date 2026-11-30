@@ -477,37 +477,7 @@ class Meter:
             if previous_sweep:
                 self.write(f"TRIG:SWE {previous_sweep}")
                 self.write("RUN")
-        chans = fr["channels"]
-        if not chans:
-            raise RuntimeError("keine aktiven Kanaele im Frame")
-        arrays = [(n, c) for n, c in sorted(chans.items())]
-        first = arrays[0][1]
-        same_grid = all(c["count"] == first["count"] and c["xinc"] == first["xinc"]
-                        and c["xorig"] == first["xorig"] for _, c in arrays)
-
-        vmin, vmax = math.inf, -math.inf
-        for _, c in arrays:
-            for v in c["v"]:
-                vmin, vmax = min(vmin, v), max(vmax, v)
-
-        if len(arrays) == 1 or not same_grid:
-            written = []
-            for n, c in arrays:
-                out = path if len(arrays) == 1 else _suffix(path, f"_ch{n}")
-                with open(out, "w", encoding="utf-8") as f:
-                    f.write("time_s,volt_v\n")
-                    for i, v in enumerate(c["v"]):
-                        f.write(f"{c['xorig'] + i * c['xinc']:.9e},{v:.6f}\n")
-                written.append(out)
-            return written[0], first["count"], first["xinc"], vmin, vmax
-
-        with open(path, "w", encoding="utf-8") as f:
-            f.write("time_s," + ",".join(f"ch{n}_v" for n, _ in arrays) + "\n")
-            for i in range(first["count"]):
-                t = first["xorig"] + i * first["xinc"]
-                volts = ",".join(f"{c['v'][i]:.6f}" for _, c in arrays)
-                f.write(f"{t:.9e},{volts}\n")
-        return path, first["count"], first["xinc"], vmin, vmax
+        return write_frame_csv(path, fr)
 
     def screenshot(self, path):
         """Bildschirm als BMP (320x240) speichern."""
@@ -673,6 +643,41 @@ class Meter:
 def _suffix(path, suffix):
     root, ext = os.path.splitext(path)
     return root + suffix + ext
+
+
+def write_frame_csv(path, fr):
+    """Frame-dict als CSV schreiben, Rueckgabe (pfad, punkte, dt, vmin, vmax)."""
+    chans = fr["channels"]
+    if not chans:
+        raise RuntimeError("keine aktiven Kanaele im Frame")
+    arrays = [(n, c) for n, c in sorted(chans.items())]
+    first = arrays[0][1]
+    same_grid = all(c["count"] == first["count"] and c["xinc"] == first["xinc"]
+                    and c["xorig"] == first["xorig"] for _, c in arrays)
+
+    vmin, vmax = math.inf, -math.inf
+    for _, c in arrays:
+        for v in c["v"]:
+            vmin, vmax = min(vmin, v), max(vmax, v)
+
+    if len(arrays) == 1 or not same_grid:
+        written = []
+        for n, c in arrays:
+            out = path if len(arrays) == 1 else _suffix(path, f"_ch{n}")
+            with open(out, "w", encoding="utf-8") as f:
+                f.write("time_s,volt_v\n")
+                for i, v in enumerate(c["v"]):
+                    f.write(f"{c['xorig'] + i * c['xinc']:.9e},{v:.6f}\n")
+            written.append(out)
+        return written[0], first["count"], first["xinc"], vmin, vmax
+
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("time_s," + ",".join(f"ch{n}_v" for n, _ in arrays) + "\n")
+        for i in range(first["count"]):
+            t = first["xorig"] + i * first["xinc"]
+            volts = ",".join(f"{c['v'][i]:.6f}" for _, c in arrays)
+            f.write(f"{t:.9e},{volts}\n")
+    return path, first["count"], first["xinc"], vmin, vmax
 
 
 def parse_frame(data):

@@ -220,7 +220,11 @@ def main(argv=None):
             print(f"{path}  {n} Punkte, {dt * 1e9:g} ns/Punkt, "
                   f"{vmin:.3f} .. {vmax:.3f} V")
         elif a.cmd == "dmm":
-            r = meter.dmm_function(a.function) if a.function else meter.dmm_read()
+            if a.function:
+                r = meter.dmm_function(a.function)
+            else:
+                meter.require_dmm()
+                r = meter.dmm_read()
             unit = r["unit"] if r["status"] == "ok" else ""
             value = _num(r["value"]) if r["status"] == "ok" else r["status"]
             print(f"{value} {unit}   ({r['label']}, {r['status']})")

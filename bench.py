@@ -16,6 +16,7 @@ import sys
 
 from dho802.core import DEFAULT_HOST, Scope
 from zt703s.core import Meter
+from zt703s.mcp import DEFAULT_URL, MeterMcp
 
 
 def open_dho(host):
@@ -26,8 +27,10 @@ def open_dho(host):
         return None
 
 
-def open_zt(port):
+def open_zt(port, via_gui=False, mcp_url=None):
     try:
+        if via_gui:
+            return MeterMcp(mcp_url or DEFAULT_URL).connect()
         return Meter(port).connect()
     except Exception as exc:
         print(f"! ZT703S nicht erreichbar: {exc}")
@@ -123,6 +126,10 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="DHO802 + ZT703S gemeinsam messen")
     ap.add_argument("--dho-host", default=DEFAULT_HOST)
     ap.add_argument("--zt-port", default=None)
+    ap.add_argument("--via-gui", action="store_true",
+                    help="ZT703S ueber den MCP-Server von zoyi_gui (GUI darf laufen)")
+    ap.add_argument("--mcp-url", default=DEFAULT_URL,
+                    help=f"MCP-Endpunkt fuer --via-gui (Standard: {DEFAULT_URL})")
     ap.add_argument("--no-dho", action="store_true")
     ap.add_argument("--no-zt", action="store_true")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -140,7 +147,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
 
     dho = None if a.no_dho else open_dho(a.dho_host)
-    zt = None if a.no_zt else open_zt(a.zt_port)
+    zt = None if a.no_zt else open_zt(a.zt_port, a.via_gui, a.mcp_url)
     try:
         if a.cmd == "status":
             cmd_status(dho, zt)
